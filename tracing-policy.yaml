@@ -1,0 +1,44 @@
+# tracing-policy.yaml
+#
+# Detects a shell (/bin/sh or /bin/bash) being executed inside any pod.
+# A shell spawning inside a container that never spawns one is a classic
+# post-exploitation signal — this is the policy used in the live demo.
+#
+# Starts in audit mode (action: Post): it only logs the event, it does not
+# kill the process. This matches the "audit first, enforce later" best
+# practice called out in the talk — confirm the policy catches the right
+# things before switching it to block.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "shell-in-container"
+spec:
+  kprobes:
+    # sys_execve fires every time any process on the node executes a new
+    # program. Attaching here (rather than at syscall return) gives us
+    # the exec event before the process actually starts running.
+    - call: "sys_execve"
+      syscall: true
+      args:
+        # Argument 0 of execve() is the path of the binary being executed
+        # (argv[0] / the filename passed to execve), which is what lets us
+        # match on "/bin/sh" or "/bin/bash" below.
+        - index: 0
+          type: "string"
+      selectors:
+        - matchArgs:
+            - index: 0
+              # "Postfix" matches if the argument ends with one of the
+              # given values - catches both /bin/sh and /usr/bin/sh-style
+              # paths without needing an exact full-path match.
+              operator: "Postfix"
+              values:
+                - "/bin/sh"
+                - "/bin/bash"
+          matchActions:
+            # "Post" = audit mode: generate an event, take no other action.
+            # To enforce instead of just observe, change this to "Sigkill" -
+            # Tetragon will then terminate the offending process synchronously,
+            # before it can do anything further (see the talk's slide on
+            # synchronous vs. asynchronous enforcement).
+            - action: "Post"

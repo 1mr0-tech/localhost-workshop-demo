@@ -1,0 +1,20 @@
+# victim-pod.yaml
+#
+# A plain, long-running pod with no special privileges. This stands in for
+# "some normal application container" — the point is that Tetragon catches
+# the shell exec without the pod needing any agent, sidecar, or instrumentation
+# of its own. It's just a regular pod; all the visibility comes from the
+# kernel via the Tetragon DaemonSet running on the node.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: victim-pod
+  labels:
+    app: victim-pod
+spec:
+  containers:
+    - name: app
+      image: busybox:1.36
+      # Keeps the container alive so we have something to `kubectl exec` into.
+      # A real app wouldn't run this, but the pod itself is otherwise unremarkable.
+      command: ["sleep", "infinity"]

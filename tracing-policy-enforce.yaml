@@ -1,0 +1,31 @@
+# tracing-policy-enforce.yaml
+#
+# Same policy as tracing-policy.yaml, but with enforcement turned on.
+# Use this for the optional "second pass" of the demo: once the audit-mode
+# policy has proven it only catches what we expect, apply this version
+# instead and Tetragon will SIGKILL the shell the instant it's exec'd,
+# synchronously, before it can run a single command.
+#
+# Do not start a live demo with this version. Always show audit mode first.
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: "shell-in-container"
+spec:
+  kprobes:
+    - call: "sys_execve"
+      syscall: true
+      args:
+        - index: 0
+          type: "string"
+      selectors:
+        - matchArgs:
+            - index: 0
+              operator: "Postfix"
+              values:
+                - "/bin/sh"
+                - "/bin/bash"
+          matchActions:
+            # Sigkill enforces in-kernel: the process is terminated before
+            # it completes, not just logged after the fact.
+            - action: "Sigkill"
